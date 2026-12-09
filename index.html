@@ -31,6 +31,7 @@ th{position:sticky;top:0;background:var(--hd);text-align:left;padding:7px 9px;cu
 td{padding:6px 9px;border-bottom:1px solid var(--bd);white-space:nowrap}td.n{text-align:right;font-variant-numeric:tabular-nums}
 .tb{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;align-items:center}
 ul{margin:0;padding-left:18px}li{margin:3px 0}
+ul.l{list-style:none;padding:0}ul.l li{border-left:3px solid var(--ac);padding:3px 0 3px 9px;margin:5px 0}ul.l li.w{border-color:#f59e0b}ul.l li.b{border-color:#ef4444}ul.l li.ok{border-color:#16a34a}
 .err{color:#d92d20;margin-top:8px}.hid{display:none}
 </style></head><body><div class="w">
 <h1>Estadísticas de Control de Acceso</h1>
@@ -42,10 +43,12 @@ ul{margin:0;padding-left:18px}li{margin:3px 0}
 <label>Tipo de personal<select id="ft"></select></label>
 <label>Desde<input type="date" id="fd"></label>
 <label>Hasta<input type="date" id="fh"></label>
-<button id="rs" class="s">Restablecer</button></div>
+<button id="rs" class="s">Restablecer</button><button id="pdf">Descargar informe PDF</button></div>
 <p class="sub" id="per" style="margin:10px 0 0"></p></div>
 <div class="kg" id="kpi"></div>
-<div class="card"><h2>Hallazgos automáticos</h2><ul id="ins"></ul></div>
+<div class="kg" id="adv"></div>
+<div class="card"><h2>Hallazgos y alertas automáticos</h2><ul id="ins" class="l"></ul></div>
+<div class="card"><h2>Recomendaciones sugeridas</h2><ul id="rec" class="l"></ul></div>
 <div class="g">
 <div class="card"><h2>Ingresos por empresa (top 12)</h2><div class="cv"><canvas id="c1"></canvas></div></div>
 <div class="card"><h2>Horas totales en planta por empresa (top 12)</h2><div class="cv"><canvas id="c2"></canvas></div></div>
@@ -62,11 +65,13 @@ ul{margin:0;padding-left:18px}li{margin:3px 0}
 </div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const nf=(n,d=1)=>Number(n).toLocaleString('es-CL',{maximumFractionDigits:d});
 const DOW=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
-let ST=[],F=[],CH={},SE={k:'ing',d:-1},SP={k:'h',d:-1},RE=[],RP=[];
+let ST=[],F=[],CH={},CFGS={},AN={ins:[],adv:[],rec:[]},KP=[],SE={k:'ing',d:-1},SP={k:'h',d:-1},RE=[],RP=[];
 function pd(v){if(v==null||v==='')return null;
  if(typeof v==='number')return new Date(Math.round((v-25569)*864e5));
  const s=String(v).trim();let m=s.match(/(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):?(\d{2})?/);
@@ -103,10 +108,10 @@ function init(){$('#app').classList.remove('hid');
  $('#ft').innerHTML=opt([...new Set(ST.map(s=>s.tipo))].sort(),'Todos');
  const ds=ST.map(s=>dk(s.en)).sort();$('#fd').value=$('#fd').min=$('#fh').min=ds[0];$('#fh').value=$('#fd').max=$('#fh').max=ds[ds.length-1];render()}
 function agg(list,key,init){const m=new Map();
- for(const s of list){const k=key(s);let o=m.get(k);if(!o){o={k,ing:0,P:new Set(),D:new Set(),h:0,max:0,fz:0,...init(s)};m.set(k,o)}
-  o.ing++;o.P.add(s.rut);o.D.add(dk(s.en));o.h+=s.h;o.max=Math.max(o.max,s.h);if(s.fz)o.fz++}
+ for(const s of list){const k=key(s);let o=m.get(k);if(!o){o={k,ing:0,P:new Set(),D:new Set(),h:0,max:0,fz:0,lg:0,...init(s)};m.set(k,o)}
+  o.ing++;o.P.add(s.rut);o.D.add(dk(s.en));o.h+=s.h;o.max=Math.max(o.max,s.h);if(s.fz)o.fz++;if(s.h>12)o.lg++}
  return[...m.values()]}
-function mk(id,type,labels,ds,o={}){CH[id]?.destroy();const mu=getComputedStyle(document.documentElement).getPropertyValue('--mu').trim(),bd=getComputedStyle(document.documentElement).getPropertyValue('--bd').trim();
+function mk(id,type,labels,ds,o={}){CFGS[id]=[type,labels,ds,o];CH[id]?.destroy();const mu=getComputedStyle(document.documentElement).getPropertyValue('--mu').trim(),bd=getComputedStyle(document.documentElement).getPropertyValue('--bd').trim();
  Chart.defaults.color=mu;Chart.defaults.borderColor=bd;
  CH[id]=new Chart($('#'+id),{type,data:{labels,datasets:ds},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:ds.length>1||type==='doughnut'}},...o}})}
 const PAL=['#1f6feb','#0d9488','#f59e0b','#ef4444','#8b5cf6','#ec4899','#84cc16','#06b6d4'];
@@ -116,14 +121,14 @@ function render(){
  $('#per').textContent=`Período: ${d1} a ${d2} · ${nf(F.length,0)} ingresos analizados (estadías únicas, sin duplicar entrada y salida)`;
  const E=agg(F,s=>s.emp,()=>({})),Pp=agg(F,s=>s.rut,s=>({per:s.per,emp:s.emp}));
  const days=new Set(F.map(s=>dk(s.en))),H=F.reduce((a,s)=>a+s.h,0),nP=new Set(F.map(s=>s.rut)).size;
- $('#kpi').innerHTML=[['Ingresos',nf(F.length,0),'estadías en el período'],['Personas únicas',nf(nP,0)],['Empresas',nf(E.length,0)],['Días con ingreso',nf(days.size,0),'días distintos con actividad'],['Horas totales en planta',nf(H,0)+' h'],['Promedio por estadía',nf(F.length?H/F.length:0)+' h'],['Ingresos por persona',nf(nP?F.length/nP:0)],['Ingresos forzados',nf(F.filter(s=>s.fz).length,0),F.length?nf(F.filter(s=>s.fz).length*100/F.length)+'% del total':'']].map(([l,v,s])=>`<div class="k"><b>${v}</b><span>${l}</span><i>${s||'&nbsp;'}</i></div>`).join('');
+ KP=[['Ingresos',nf(F.length,0),'estadías en el período'],['Personas únicas',nf(nP,0)],['Empresas',nf(E.length,0)],['Días con ingreso',nf(days.size,0),'días distintos con actividad'],['Horas totales en planta',nf(H,0)+' h'],['Promedio por estadía',nf(F.length?H/F.length:0)+' h'],['Ingresos por persona',nf(nP?F.length/nP:0)],['Ingresos forzados',nf(F.filter(s=>s.fz).length,0),F.length?nf(F.filter(s=>s.fz).length*100/F.length)+'% del total':'']];$('#kpi').innerHTML=KP.map(([l,v,s])=>`<div class="k"><b>${v}</b><span>${l}</span><i>${s||'&nbsp;'}</i></div>`).join('');
  // gráficos
  const top=(k)=>[...E].sort((a,b)=>b[k]-a[k]).slice(0,12);
  const hb={indexAxis:'y',scales:{x:{beginAtZero:true}}};
  mk('c1','bar',top('ing').map(x=>x.k),[{data:top('ing').map(x=>x.ing),backgroundColor:PAL[0]}],hb);
  mk('c2','bar',top('h').map(x=>x.k),[{data:top('h').map(x=>Math.round(x.h)),backgroundColor:PAL[1]}],hb);
  const D=agg(F,s=>dk(s.en),()=>({})).sort((a,b)=>a.k<b.k?-1:1);
- mk('c3','bar',D.map(x=>x.k.slice(5)),[{label:'Ingresos',data:D.map(x=>x.ing),backgroundColor:PAL[0]},{label:'Personas únicas',type:'line',data:D.map(x=>x.P.size),borderColor:PAL[2],backgroundColor:PAL[2],tension:.3}]);
+ mk('c3','bar',D.map(x=>x.k.slice(5)),[{label:'Ingresos',data:D.map(x=>x.ing),backgroundColor:PAL[0]},{label:'Personas únicas',type:'line',data:D.map(x=>x.P.size),borderColor:PAL[2],backgroundColor:PAL[2],tension:.3},{label:'Media móvil 7 d',type:'line',data:D.map((_,i)=>{const w=D.slice(Math.max(0,i-6),i+1);return +(w.reduce((a,x)=>a+x.ing,0)/w.length).toFixed(1)}),borderColor:PAL[3],borderDash:[5,4],pointRadius:0,tension:.3}]);
  const hr=Array(24).fill(0);F.forEach(s=>hr[s.en.getUTCHours()]++);
  mk('c4','bar',hr.map((_,i)=>i+':00'),[{data:hr,backgroundColor:PAL[4]}]);
  const dw=Array(7).fill(0);F.forEach(s=>dw[s.en.getUTCDay()]++);
@@ -133,21 +138,100 @@ function render(){
  mk('c6','bar',bl,[{data:bc,backgroundColor:PAL[1]}]);
  const TP=agg(F,s=>s.tipo,()=>({}));
  mk('c7','doughnut',TP.map(x=>x.k),[{data:TP.map(x=>x.ing),backgroundColor:PAL}]);
- // hallazgos
- const li=[];if(F.length){const m=(a,k)=>a.reduce((x,y)=>y[k]>x[k]?y:x);
-  const eT=m(E,'ing'),eH=m(E,'h'),pH=m(Pp,'h'),pD=m(Pp,'D'.length?'ing':'ing'),dP=m(D,'ing'),hP=hr.indexOf(Math.max(...hr));
-  li.push(`Empresa con más ingresos: <b>${esc(eT.k)}</b> (${nf(eT.ing,0)} ingresos, ${eT.P.size} personas).`,
-  `Empresa con más horas en planta: <b>${esc(eH.k)}</b> (${nf(eH.h,0)} h).`,
-  `Persona con más horas en interior: <b>${esc(pH.per)}</b> (${esc(pH.emp)}), ${nf(pH.h)} h en ${pH.D.size} días.`,
-  `Persona con más ingresos: <b>${esc(pD.per)}</b>, ${pD.ing} ingresos.`,
-  `Día con más ingresos: <b>${dP.k}</b> (${dP.ing}). Hora punta de ingreso: <b>${hP}:00</b>.`,
-  `Estadías de más de 12 h: <b>${bc[6]}</b> (${nf(bc[6]*100/F.length)}%) — conviene revisarlas por posibles salidas no marcadas.`)}
- $('#ins').innerHTML=li.map(x=>`<li>${x}</li>`).join('');
- RE=E.map(x=>({emp:x.k,ing:x.ing,per:x.P.size,dias:x.D.size,h:x.h,hing:x.h/x.ing,hper:x.h/x.P.size,ipp:x.ing/x.P.size,fz:x.fz}));
+ // análisis
+ AN=F.length?analyze(F,E,Pp,D,hr,dw,bc,d1,d2):{ins:[],adv:[],rec:[]};
+ $('#ins').innerHTML=AN.ins.map(x=>`<li class="${x.l}">${x.x}</li>`).join('');
+ $('#adv').innerHTML=AN.adv.map(([l,v,t])=>`<div class="k"><b>${v}</b><span>${l}</span><i>${t||'&nbsp;'}</i></div>`).join('');
+ $('#rec').innerHTML=AN.rec.map(x=>`<li class="i">${x}</li>`).join('');
+ RE=E.map(x=>({emp:x.k,ing:x.ing,per:x.P.size,dias:x.D.size,h:x.h,hing:x.h/x.ing,hper:x.h/x.P.size,ipp:x.ing/x.P.size,fz:x.fz,pfz:x.fz*100/x.ing,lg:x.lg}));
  RP=Pp.map(x=>({rut:x.k,per:x.per,emp:x.emp,dias:x.D.size,ing:x.ing,h:x.h,hdia:x.h/x.D.size,max:x.max}));
  tE();tP()}
 const f1=v=>nf(v),f0=v=>nf(v,0);
-const CE=[{k:'emp',l:'Empresa'},{k:'ing',l:'Ingresos',n:1,f:f0},{k:'per',l:'Personas',n:1,f:f0},{k:'dias',l:'Días con ingreso',n:1,f:f0},{k:'h',l:'Horas totales',n:1,f:f1},{k:'hing',l:'Prom. h por ingreso',n:1,f:f1},{k:'hper',l:'Prom. h por persona',n:1,f:f1},{k:'ipp',l:'Ingresos por persona',n:1,f:f1},{k:'fz',l:'Forzados',n:1,f:f0}];
+const q=(a,p)=>{if(!a.length)return 0;const i=(a.length-1)*p,l=Math.floor(i);return a[l]+(a[Math.ceil(i)]-a[l])*(i-l)};
+const dec=t=>t.replace(/<[^>]+>/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&amp;/g,'&');
+function analyze(F,E,Pp,D,hr,dw,bc,d1,d2){
+ const n=F.length,pc=(a,b)=>b?nf(a*100/b)+'%':'0%',mx=(a,k)=>a.reduce((x,y)=>y[k]>x[k]?y:x),mn=(a,k)=>a.reduce((x,y)=>y[k]<x[k]?y:x);
+ const hs=F.map(s=>s.h).sort((a,b)=>a-b),H=hs.reduce((a,b)=>a+b,0),mean=H/n,sd=Math.sqrt(hs.reduce((a,x)=>a+(x-mean)**2,0)/n);
+ const q1=q(hs,.25),q3=q(hs,.75),fence=q3+1.5*(q3-q1),med=q(hs,.5),p90=q(hs,.9);
+ const out=hs.filter(x=>x>fence).length,open=hs.filter(x=>x===0).length,lg=bc[6],fz=F.filter(s=>s.fz).length,nP=Pp.length;
+ const Es=[...E].sort((a,b)=>b.ing-a.ing);let cum=0,k80=0;for(const x of Es){cum+=x.ing;k80++;if(cum>=.8*n)break}
+ const top3=Es.slice(0,3).reduce((a,x)=>a+x.ing,0);
+ const eT=Es[0],eH=mx(E,'h'),pH=mx(Pp,'h'),pI=mx(Pp,'ing'),dP=mx(D,'ing'),dM=mn(D,'ing'),hP=hr.indexOf(Math.max(...hr)),dwP=dw.indexOf(Math.max(...dw));
+ const h3=[...hr].sort((a,b)=>b-a).slice(0,3).reduce((a,b)=>a+b,0);
+ const wd=D.filter(x=>{const g=new Date(x.k).getUTCDay();return g>0&&g<6}),we=D.filter(x=>!wd.includes(x));
+ const av=a=>a.length?a.reduce((t,x)=>t+x.ing,0)/a.length:0;
+ const tot=Math.round((new Date(d2)-new Date(d1))/864e5)+1,sin=Math.max(0,tot-D.length);
+ const rc=Pp.filter(p=>p.D.size>=5).length,occ=Pp.filter(p=>p.D.size===1).length,reing=Pp.filter(p=>p.ing>p.D.size).length,largas=Pp.filter(p=>p.h/p.D.size>10).length;
+ const fr=E.filter(x=>x.ing>=5&&x.fz>0).map(x=>({k:x.k,r:x.fz/x.ing})).sort((a,b)=>b.r-a.r)[0];
+ let tr=null;if(D.length>=6){const m=Math.floor(D.length/2),a=av(D.slice(0,m)),b=av(D.slice(m));tr=a?(b-a)/a*100:0}
+ const ins=[],P=(l,x)=>ins.push({l,x}),R=[];
+ P('i',`Empresa con más ingresos: <b>${esc(eT.k)}</b> (${nf(eT.ing,0)} ingresos, ${pc(eT.ing,n)} del total, ${eT.P.size} personas).`);
+ P('i',`Empresa con más horas en planta: <b>${esc(eH.k)}</b> (${nf(eH.h,0)} h).`);
+ P('i',`Persona con más horas en interior: <b>${esc(pH.per)}</b> (${esc(pH.emp)}), ${nf(pH.h)} h en ${pH.D.size} días.`);
+ P('i',`Persona con más ingresos: <b>${esc(pI.per)}</b>, ${pI.ing} ingresos.`);
+ P('i',`Día con más ingresos: <b>${dP.k}</b> (${dP.ing}); el más bajo con actividad: <b>${dM.k}</b> (${dM.ing}). Hora punta: <b>${hP}:00</b>; día de semana más cargado: <b>${DOW[dwP]}</b>.`);
+ P('i',`Concentración: las 3 mayores empresas generan el <b>${pc(top3,n)}</b> de los ingresos y ${k80} empresa(s) explican el 80%. Las 3 horas más cargadas concentran el ${pc(h3,n)} de las entradas.`);
+ if(tr!==null)P(Math.abs(tr)>=25?'w':'i',`Tendencia: el promedio diario de ingresos de la segunda mitad del período es <b>${tr>=0?'+':''}${nf(tr)}%</b> respecto de la primera mitad.`);
+ if(wd.length&&we.length)P('i',`Días hábiles promedian <b>${nf(av(wd))}</b> ingresos/día y fines de semana <b>${nf(av(we))}</b>.`);
+ if(sin>0)P('w',`Hay <b>${sin}</b> día(s) del rango sin ningún ingreso registrado (de ${tot}).`);
+ if(lg)P(lg/n>.03?'b':'w',`Estadías de más de 12 h: <b>${lg}</b> (${pc(lg,n)}) — revisar posibles salidas no marcadas.`);else P('ok','No hay estadías superiores a 12 h.');
+ if(open)P(open/n>.02?'b':'w',`Estadías sin salida registrada (0 h): <b>${open}</b> (${pc(open,n)}); sesgan a la baja los promedios de horas.`);
+ if(fz)P(fz/n>.05?'b':'w',`Ingresos forzados: <b>${fz}</b> (${pc(fz,n)})${fr?`; mayor tasa: <b>${esc(fr.k)}</b> con ${nf(fr.r*100)}%`:''}.`);else P('ok','Sin ingresos forzados en el período.');
+ if(largas)P('w',`<b>${largas}</b> persona(s) con jornada promedio sobre 10 h por día de ingreso.`);
+ if(lg)R.push('Cruzar las estadías >12 h con el control de salida y capacitar en el marcado de egreso.');
+ if(open/n>.02)R.push('Reforzar el marcado de salida: más del 2% de las estadías no tiene hora de egreso.');
+ if(fz/n>.05)R.push('Auditar los ingresos forzados y exigir justificación de la autorización.');
+ if(top3/n>.6)R.push('Alta dependencia de pocas empresas: coordinar con ellas la planificación de accesos en horas punta.');
+ if(h3/n>.5)R.push('Más de la mitad de las entradas se concentra en 3 horas: evaluar refuerzo de dotación en esos tramos.');
+ if(sin>0)R.push('Verificar si los días sin registros corresponden a detención de faenas o a fallas del sistema de control.');
+ if(largas)R.push('Revisar la fatiga y las jornadas extendidas del personal con promedio sobre 10 h.');
+ if(!R.length)R.push('Sin desviaciones relevantes: mantener el monitoreo periódico.');
+ const adv=[['Mediana de estadía',nf(med)+' h','el 50% dura menos'],['Percentil 90',nf(p90)+' h','el 10% dura más'],['Desviación estándar',nf(sd)+' h','variabilidad de la estadía'],
+  ['Estadías atípicas',nf(out,0),`sobre ${nf(fence)} h (criterio IQR)`],['Sin salida registrada',nf(open,0),pc(open,n)+' del total'],['Concentración top 3',pc(top3,n),'de los ingresos'],
+  ['Personas recurrentes',nf(rc,0),'≥5 días · '+pc(rc,nP)],['Personas ocasionales',nf(occ,0),'1 solo día · '+pc(occ,nP)],['Reingresos mismo día',nf(reing,0),'personas con más de un ingreso/día'],['Días sin ingresos',nf(sin,0),`de ${tot} días del rango`]];
+ return{ins,adv,rec:R}}
+function chartImg(id){const c=CFGS[id];if(!c)return null;const cv=document.createElement('canvas');cv.width=560;cv.height=320;cv.style.cssText='position:fixed;left:-9999px';document.body.appendChild(cv);
+ const ch=new Chart(cv,{type:c[0],data:{labels:c[1],datasets:JSON.parse(JSON.stringify(c[2]))},options:{responsive:false,animation:false,devicePixelRatio:2,plugins:{legend:{display:c[2].length>1||c[0]==='doughnut'}},...c[3]}});
+ const u=cv.toDataURL('image/png');ch.destroy();cv.remove();return u}
+function pdf(){
+ if(!F.length)return alert('Primero carga un archivo con registros.');
+ if(!window.jspdf||!window.jspdf.jsPDF)return alert('No se pudo cargar la librería PDF. Revisa tu conexión a internet.');
+ const doc=new window.jspdf.jsPDF({unit:'mm',format:'a4'}),W=210,M=14,NV=[16,42,67];let y=0;
+ const need=h=>{if(y+h>284){doc.addPage();y=18}};
+ const H2=t=>{need(16);doc.setFont('helvetica','bold');doc.setFontSize(13);doc.setTextColor(...NV);doc.text(t,M,y);y+=7;doc.setFont('helvetica','normal');doc.setTextColor(40)};
+ const BL=(arr)=>{const cl={i:[31,111,235],w:[245,158,11],b:[239,68,68],ok:[22,163,74]};doc.setFontSize(9.5);
+  for(const it of arr){const l=typeof it==='string'?'i':it.l,tx=dec(typeof it==='string'?it:it.x),ls=doc.splitTextToSize(tx,W-2*M-6);need(ls.length*4.6+2);
+   doc.setFillColor(...cl[l]);doc.rect(M,y-2.8,1.4,ls.length*4.6-0.6,'F');doc.setTextColor(40);doc.text(ls,M+4,y);y+=ls.length*4.6+1.6}y+=3};
+ const e=$('#fe').value,t=$('#ft').value,d1=$('#fd').value,d2=$('#fh').value;
+ doc.setFillColor(...NV);doc.rect(0,0,W,32,'F');doc.setTextColor(255);doc.setFont('helvetica','bold');doc.setFontSize(19);doc.text('Informe general de control de acceso',M,15);
+ doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text(`Período: ${d1} a ${d2}  ·  Empresa: ${e||'Todas'}  ·  Tipo de personal: ${t||'Todos'}`,M,23);
+ doc.setFontSize(8.5);doc.text('Generado el '+new Date().toLocaleString('es-CL')+' · '+nf(F.length,0)+' estadías únicas analizadas',M,28.5);
+ y=42;const bw=(W-2*M-9)/4;
+ KP.forEach(([l,v,sb],i)=>{const x=M+(i%4)*(bw+3),yy=y+Math.floor(i/4)*21;doc.setDrawColor(210,215,225);doc.setFillColor(246,248,251);doc.roundedRect(x,yy,bw,18,2,2,'FD');
+  doc.setTextColor(...NV);doc.setFont('helvetica','bold');doc.setFontSize(13);doc.text(String(v),x+3,yy+7.5);doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(90);doc.text(l,x+3,yy+11.8);doc.setFontSize(6.5);doc.text(doc.splitTextToSize(sb||'',bw-5)[0]||'',x+3,yy+15.5)});
+ y+=48;doc.setTextColor(40);
+ H2('Resumen ejecutivo y alertas');BL(AN.ins);
+ H2('Indicadores avanzados');
+ doc.autoTable({startY:y,head:[['Indicador','Valor','Detalle']],body:AN.adv.map(a=>a.map(dec)),styles:{fontSize:8.5,cellPadding:1.8},headStyles:{fillColor:NV},alternateRowStyles:{fillColor:[246,248,251]},margin:{left:M,right:M}});y=doc.lastAutoTable.finalY+9;
+ H2('Recomendaciones');BL(AN.rec);
+ const sv=[Chart.defaults.color,Chart.defaults.borderColor];Chart.defaults.color='#344054';Chart.defaults.borderColor='#e4e7ec';
+ const ids=['c1','c2','c3','c4','c5','c6','c7'],imgs=ids.map(chartImg);[Chart.defaults.color,Chart.defaults.borderColor]=sv;
+ doc.addPage();y=18;H2('Gráficos');const cw=(W-2*M-6)/2,chh=cw*320/560;
+ for(let i=0;i<ids.length;i+=2){need(chh+12);
+  [i,i+1].forEach((k,j)=>{if(!imgs[k])return;const x=M+j*(cw+6);doc.setFontSize(8.5);doc.setFont('helvetica','bold');doc.setTextColor(60);doc.text(doc.splitTextToSize($('#'+ids[k]).closest('.card').querySelector('h2').textContent,cw)[0],x,y);doc.addImage(imgs[k],'PNG',x,y+2,cw,chh)});
+  y+=chh+10}
+ doc.addPage();y=18;H2('Estadísticas generales por empresa');
+ const tb=(cols,rows)=>({head:[cols.map(c=>c.l)],body:rows.map(r=>cols.map(c=>c.f?c.f(r[c.k]):String(r[c.k]))),styles:{fontSize:7,cellPadding:1.4},headStyles:{fillColor:NV,fontSize:6.8},alternateRowStyles:{fillColor:[246,248,251]},margin:{left:M,right:M},columnStyles:Object.fromEntries(cols.map((c,i)=>[i,{halign:c.n?'right':'left'}]))});
+ doc.autoTable({startY:y,...tb(CE,[...RE].sort((a,b)=>b.ing-a.ing).slice(0,60))});y=doc.lastAutoTable.finalY+9;
+ H2('Personas con más horas en interior (top 30)');
+ doc.autoTable({startY:y,...tb(CP,[...RP].sort((a,b)=>b.h-a.h).slice(0,30))});y=doc.lastAutoTable.finalY+9;
+ const rv=RP.filter(r=>r.max>12).sort((a,b)=>b.max-a.max).slice(0,25);
+ if(rv.length){H2('Personas a revisar: estadías de más de 12 h');doc.autoTable({startY:y,...tb(CP,rv)})}
+ const np=doc.getNumberOfPages();for(let i=1;i<=np;i++){doc.setPage(i);doc.setFontSize(7.5);doc.setTextColor(130);doc.text('Informe de control de acceso · procesado localmente en el navegador',M,291);doc.text(`Página ${i} de ${np}`,W-M,291,{align:'right'})}
+ doc.save(`Informe_Control_Acceso_${d1}_a_${d2}.pdf`)}
+$('#pdf').onclick=pdf;
+
+const CE=[{k:'emp',l:'Empresa'},{k:'ing',l:'Ingresos',n:1,f:f0},{k:'per',l:'Personas',n:1,f:f0},{k:'dias',l:'Días con ingreso',n:1,f:f0},{k:'h',l:'Horas totales',n:1,f:f1},{k:'hing',l:'Prom. h por ingreso',n:1,f:f1},{k:'hper',l:'Prom. h por persona',n:1,f:f1},{k:'ipp',l:'Ingresos por persona',n:1,f:f1},{k:'fz',l:'Forzados',n:1,f:f0},{k:'pfz',l:'% forzados',n:1,f:f1},{k:'lg',l:'Estadías >12 h',n:1,f:f0}];
 const CP=[{k:'rut',l:'RUT'},{k:'per',l:'Persona'},{k:'emp',l:'Empresa'},{k:'dias',l:'Días de ingreso',n:1,f:f0},{k:'ing',l:'Ingresos',n:1,f:f0},{k:'h',l:'Horas en interior',n:1,f:f1},{k:'hdia',l:'Prom. h por día',n:1,f:f1},{k:'max',l:'Estadía máx. (h)',n:1,f:f1}];
 function draw(el,cols,rows,st,re,lim){rows=[...rows].sort((a,b)=>{const x=a[st.k],y=b[st.k];return(typeof x==='string'?x.localeCompare(y):x-y)*st.d});
  $(el).innerHTML='<thead><tr>'+cols.map(c=>`<th data-k="${c.k}">${c.l}${st.k===c.k?(st.d>0?' ▲':' ▼'):''}</th>`).join('')+'</tr></thead><tbody>'+rows.slice(0,lim).map(r=>'<tr>'+cols.map(c=>`<td class="${c.n?'n':''}">${c.f?c.f(r[c.k]):esc(r[c.k])}</td>`).join('')+'</tr>').join('')+'</tbody>';
